@@ -68,6 +68,7 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 14px 8p
 .chips{display:flex;gap:7px;overflow-x:auto;padding:3px 0 5px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
 .chip{flex:none;padding:7px 13px;border-radius:30px;border:2px solid var(--line);background:var(--card);font-size:13.5px;font-weight:700}
 .chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.geo{padding:12px 13px 8px}.geoT{font-weight:800;font-size:14.5px;margin:2px 2px 7px}#areaBox{border-top:1.5px solid var(--line);margin-top:8px;padding-top:11px}.chips.wrap{flex-wrap:wrap}.chip.area.on{background:var(--mint);border-color:var(--mint);color:var(--mintTx)}
 #search{margin:6px 0 4px;border-radius:30px}
 .card{background:var(--card);border:2px solid var(--line);border-radius:22px;padding:13px;box-shadow:var(--shadow);margin-top:10px}
 .top{display:flex;gap:11px;align-items:flex-start}
@@ -116,6 +117,7 @@ nav button.on{background:var(--priSoft);color:var(--pri)}
 .acts i{position:relative;font-style:normal;font-size:27px;width:62px;height:62px;border-radius:22px;display:flex;align-items:center;justify-content:center;background:var(--lav)}
 .acts button.on i{outline:3px solid var(--pri)}
 .plus{position:absolute;right:-4px;top:-5px;width:23px;height:23px;border-radius:50%;background:var(--pri);color:#fff;font:800 19px/21px sans-serif;text-align:center}
+.qrbox{display:grid;place-items:center;min-height:200px;margin:6px auto 4px;width:220px;background:#fff;border-radius:18px;padding:10px}.qrbox img{width:200px;height:200px;image-rendering:pixelated}
 .actions2{display:flex;gap:10px;margin-top:16px}.actions2 .btn{flex:1;min-height:50px}
 #confirm{z-index:20;align-items:center;padding:24px}
 #confirm .box{width:100%;max-width:340px;text-align:center}
@@ -180,7 +182,8 @@ header{padding-top:calc(10px + env(safe-area-inset-top))}
   <main class="view" id="v-home">
     <div id="notice"></div>
     <div class="stats" id="stats"></div>
-    <div class="chips" id="dests"></div>
+    <div class="card geo"><div class="geoT">Địa điểm của tôi</div><div class="chips" id="dests"></div>
+      <div id="areaBox" class="hide"><div class="geoT" id="areaName"></div><div class="chips wrap" id="wards"></div></div></div>
     <input id="search" type="search" placeholder="🔎 Tìm quán, món, địa chỉ...">
     <div class="chips" id="cats"></div>
     <div id="list"></div>
@@ -235,7 +238,7 @@ const ACCENTS=[['cam','Cam đào','#e8665a'],['dau','Dâu','#cf3f7a'],['matcha',
 const EMOJIS=['🐱','🐶','🐰','🐻','🐼','🦊','🐯','🐨','🐸','🐵','🐤','🐙','🍜','🍓','🥑','🍩','🧋','🌸'];
 const FIELDS=['name','address','destination','mapsUrl','openingHours','googleRating','personalRating','visited','note'];
 const emptyData=()=>({me:'',space:'',isAdmin:false,isLead:true,groups:[],group:null,places:[],itinerary:[],expenses:[],hidden:[],avatars:{}});
-let D=emptyData(),space='',changeSeq=0,U={tab:'home',view:'',dest:'',cat:'',q:'',bookDest:''},token='',userId='',authMode='login';
+let D=emptyData(),space='',changeSeq=0,U={tab:'home',view:'',dest:'',ward:'',cat:'',q:'',bookDest:''},token='',userId='',authMode='login';
 let editId='',imageData='',results=[],bill=null,busyCount=0,loadedAt=0,toastTimer;
 
 const $=id=>document.getElementById(id);
@@ -297,6 +300,12 @@ async function call(fn,args,quiet){
   }
 }
 const run=(fn,...args)=>call(fn,args,false);
+/* Thao tác nhẹ (thích, sẽ đi): app đổi ngay trên màn hình, máy chủ lưu ngầm, không che màn hình */
+async function quiet(fn,...args){
+  const seq=++changeSeq;
+  try{const d=await call(fn,[token,space,...args],true);if(seq===changeSeq)apply(d)}
+  catch(e){fail(e);refresh()}
+}
 async function api(fn,...args){setBusy(1);try{return await run(fn,token,space,...args)}finally{setBusy(-1)}}
 const cleanErr=e=>String((e&&e.message)||e).replace(/^(Error|Exception):\s*/,'');
 function apply(d){
@@ -339,7 +348,7 @@ async function load(){
   catch(e){if(!cleanErr(e).includes('NOACCESS:'))throw e;space='';apply(await api('getData'));toast('Bạn không còn trong nhóm đó, đã về sổ riêng.')}
 }
 function fail(e){const m=cleanErr(e);if(m.includes('AUTH:'))showAuth(m.split('AUTH:')[1].trim());else if(m.includes('NOACCESS:')){closeSheet();$('placeModal').classList.add('hide');switchBook('').then(()=>toast(m.split('NOACCESS:')[1].trim())).catch(x=>toast('⚠️ '+cleanErr(x)))}else toast('⚠️ '+m)}
-function resetFilters(){U.view=U.dest=U.cat=U.q=U.bookDest='';$('search').value=''}
+function resetFilters(){U.view=U.dest=U.ward=U.cat=U.q=U.bookDest='';$('search').value=''}
 async function switchBook(id){const prev=space;changeSeq++;space=id;try{await load()}catch(e){space=prev;throw e}resetFilters();closeSheet();setTab(U.tab)}
 
 /* ---------- chung ---------- */
@@ -389,8 +398,12 @@ function reactBar(p){
   return `<div class="reacts">${RE.map(([k,icon,label])=>`<button class="${p.myReact===k?'on':''}" data-act="react" data-id="${esc(p.id)}" data-val="${k}" aria-label="${label}" title="${label}" aria-pressed="${p.myReact===k}">${icon}${rc(p)[k]?`<b>${rc(p)[k]}</b>`:''}</button>`).join('')}</div>`;
 }
 const when2=x=>(x.visitDate||'9999')+' '+(x.visitTime||'');
+/* Lọc 2 cấp: Địa điểm (địa danh) -> Khu vực (phường/xã mới, máy chủ đoán từ địa chỉ). "Cam Ly - Đà Lạt" hiện gọn là "Cam Ly". */
+const areaOf=p=>{let w=String(p.ward||'');const d=String(p.destination||'');if(d&&w.endsWith(' - '+d))w=w.slice(0,-d.length-3);return w||'Khác'};
+const countBy=(list,f)=>{const m={};list.forEach(p=>{const k=f(p);m[k]=(m[k]||0)+1});return Object.entries(m).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'vi'))};
 function renderHome(){
-  const mine=shown(),dests=uniq(mine.map(p=>p.destination));if(U.dest&&!dests.includes(U.dest))U.dest='';
+  const mine=shown(),dests=uniq(mine.map(p=>p.destination));if(U.dest&&!dests.includes(U.dest))U.dest=U.ward='';
+  const areas=U.dest?countBy(mine.filter(p=>p.destination===U.dest),areaOf).sort((a,b)=>(a[0]==='Khác')-(b[0]==='Khác')):[];if(U.ward&&!areas.some(x=>x[0]===U.ward))U.ward='';
   const open=D.places.filter(p=>!isPending(p)).length,waitMine=D.places.filter(p=>isPending(p)&&p.createdBy===D.me).length;
   const req=requests().length,other=D.groups.filter(g=>g.id!==D.space).reduce((a,g)=>a+g.waiting,0);$('homeDot').textContent=req;$('homeDot').classList.toggle('hide',!req);
   $('notice').innerHTML=(req?`<button class="suggest notice" data-act="reviews"><span>🔔 <b>${req} yêu cầu</b> đang chờ bạn duyệt</span><span class="btn">Xem ›</span></button>`:'')+(other?`<button class="suggest notice" data-act="notebooks"><span>👥 Nhóm khác của bạn có <b>${other} yêu cầu</b></span><span class="btn">Mở ›</span></button>`:'');
@@ -399,16 +412,18 @@ function renderHome(){
   const stat=(cls,view,n,label)=>`<button class="stat ${cls} ${U.view===view?'on':''}" data-act="view" data-val="${view}" aria-pressed="${U.view===view}"><b>${n}</b>${label}</button>`;
   $('stats').innerHTML=stat('s1','',open,'quán đã lưu'+(waitMine?`<small>+${waitMine} của bạn chờ duyệt</small>`:''))+stat('s2','wish',mine.filter(p=>p.myWish).length,'sẽ đi 🛵')+stat('s3','went',mine.filter(p=>p.visited).length,'đã đi ✅');
   $('dests').innerHTML=chip('dest','','🌏 Tất cả',!U.dest)+dests.map(d=>chip('dest',d,'📍 '+d,U.dest===d)).join('')+(D.isAdmin&&D.places.some(p=>p.destination)?chip('destEdit','','✏️ Sửa địa danh'):'');
+  $('areaName').textContent=U.dest?'Khu vực '+U.dest:'';$('areaBox').classList.toggle('hide',!U.dest);
+  $('wards').innerHTML=U.dest?chip('ward','','Tất cả',!U.ward).replace('chip ','chip area ')+areas.map(([w,n])=>chip('ward',w,w+' · '+n,U.ward===w).replace('chip ','chip area ')).join(''):'';
   $('cats').innerHTML=chip('cat','','🧭 Mọi loại',!U.cat)+CATS.map(c=>chip('cat',c,ICON[c]+' '+c,U.cat===c)).join('');
   renderList();
 }
 function renderList(){
   const q=U.q.toLowerCase();
-  const list=shown().filter(p=>(U.view!=='wish'||p.myWish)&&(U.view!=='went'||p.visited)&&(!U.dest||p.destination===U.dest)&&(!U.cat||p.category===U.cat)&&(!q||[p.name,p.address,p.note,p.suggestion,p.destination,p.subcategory].join(' ').toLowerCase().includes(q))).sort(rank);
+  const list=shown().filter(p=>(U.view!=='wish'||p.myWish)&&(U.view!=='went'||p.visited)&&(!U.dest||p.destination===U.dest)&&(!U.ward||areaOf(p)===U.ward)&&(!U.cat||p.category===U.cat)&&(!q||[p.name,p.address,p.note,p.suggestion,p.destination,p.subcategory,p.province,p.ward].join(' ').toLowerCase().includes(q))).sort(rank);
   const empty={wish:'Bạn chưa chọn quán nào để đi thử.<br>Bấm ⋯ ở quán rồi chọn “Quán sẽ đi”.',went:'Bạn chưa đi quán nào.<br>Tick ở Lịch trình, hoặc sửa quán và chọn “Đã đi”.'}[U.view]||'Chưa có quán nào ở đây.<br>Bấm “Thêm quán” nhé!';
   $('list').innerHTML=list.map(p=>`<article class="card">
     <div class="top">${thumb(p)}<div class="grow"><div class="name">${esc(p.name)}</div><span class="tag">${esc([p.category,p.subcategory].filter(Boolean).join(' · '))}</span>${statusTags(p)}</div><button class="round" data-act="menu" data-id="${esc(p.id)}" aria-label="Tùy chọn">⋯</button></div>
-    ${p.address?`<div class="row">📍 ${esc(p.address)}</div>`:''}${p.openingHours?`<div class="row">🕒 ${esc(hoursToday(p.openingHours))}</div>`:''}
+    ${p.address?`<div class="row">📍 ${esc(p.address)}</div>`:''}${p.province?`<div class="row mini">🏙️ ${esc([p.ward,p.province].filter(Boolean).join(', '))}</div>`:''}${p.openingHours?`<div class="row">🕒 ${esc(hoursToday(p.openingHours))}</div>`:''}
     ${p.suggestion?`<div class="note">😋 ${esc(p.suggestion)}</div>`:''}${p.note?`<div class="note">📝 ${esc(p.note)}</div>`:''}
     <div class="foot"><span class="mini">${Number(p.personalRating)?'⭐ '+esc(p.personalRating)+'/5':'⭐ Chưa chấm'}${p.googleRating?' · Google '+esc(p.googleRating):''}</span><a class="btn mint" target="_blank" rel="noopener" href="${esc(mapLink(p))}">🗺️ Bản đồ</a></div>
     ${reactBar(p)}
@@ -445,7 +460,7 @@ const isDirtyDest=d=>/\d{5,6}|vi[eệ]t ?nam/i.test(String(d||'').normalize('NFC
 function openDests(){
   const list=uniq(D.places.map(p=>p.destination)).sort((a,b)=>a.localeCompare(b,'vi'));
   openSheet('✏️ Sửa địa danh',`<p class="mini">Sửa tên rồi bấm Lưu: mọi quán và bill đang dùng tên cũ sẽ đổi theo. Đặt trùng một tên đã có để gộp lại.</p>`
-    +(list.some(isDirtyDest)?'<button class="btn mint block" data-act="fixDests">🧹 Tự bỏ mã bưu điện ở địa danh cũ</button>':'')
+    +(list.some(isDirtyDest)||D.places.some(p=>p.ward&&p.destination===p.ward)?'<button class="btn mint block" data-act="fixDests">🧹 Tự dọn địa danh: bỏ mã bưu điện, gom tên phường về thành phố (vd An Khánh → Hồ Chí Minh)</button>':'')
     +list.map(d=>`<div class="card"><div class="mini">📍 ${esc(d)} · ${D.places.filter(p=>p.destination===d).length} quán</div><div class="destrow"><input value="${esc(d)}" maxlength="60" aria-label="Tên mới"><button class="btn pri" data-act="renameDest" data-val="${esc(d)}">Lưu</button></div></div>`).join(''));
 }
 function openBooks(){
@@ -469,6 +484,7 @@ function openAccount(){
     <div class="review"><label class="btn mint" style="cursor:pointer">📷 Chọn ảnh<input id="avaFile" type="file" accept="image/*" hidden></label><button class="btn" data-act="avaEmoji" data-val="">Dùng chữ cái</button></div>
     <label class="label">Màu app</label><div class="swatches">${ACCENTS.map(a=>`<button class="${accent===a[0]?'on':''}" data-act="accent" data-val="${a[0]}"><i style="background:${a[2]}"></i>${a[1]}</button>`).join('')}</div>
     ${!IN_GAS&&!standalone?'<div class="note">📲 Cài lên màn hình: mở bằng Safari, bấm nút Chia sẻ, chọn “Thêm vào MH chính”. Android: menu ⋮ của Chrome.</div>':''}
+    <div class="actions2"><button class="btn mint" data-act="shareApp">📤 Chia sẻ ứng dụng cho bạn bè</button></div>
     <div class="actions2"><button class="btn" data-act="theme">🌓 Sáng / tối</button><button class="btn pri" data-act="logout">Đăng xuất</button></div>`);
 }
 function paint(){
@@ -477,6 +493,29 @@ function paint(){
 }
 /* Cắt vuông và thu nhỏ avatar còn vài KB để lưu gọn trong Sheet */
 function avatarFromFile(f){return new Promise((ok,no)=>{const url=URL.createObjectURL(f),im=new Image();im.onload=()=>{const c=document.createElement('canvas'),side=Math.min(im.width,im.height);c.width=c.height=128;c.getContext('2d').drawImage(im,(im.width-side)/2,(im.height-side)/2,side,side,0,0,128,128);URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',.75))};im.onerror=()=>no(new Error('Không đọc được ảnh này.'));im.src=url})}
+/* Chia sẻ app: link chính là địa chỉ app đang dùng (GitHub Pages) hoặc link /exec khi chạy trong Apps Script */
+const appLink=()=>IN_GAS?API_URL:location.origin+location.pathname;
+const SHARE_MSG='🍜 Sổ tay quán ngon: lưu quán ngon, lên lịch đi chơi, chia bill cho cả nhóm. Mở link, bấm Đăng ký là dùng được nè:';
+function loadQR(){
+  if(window.qrcode)return Promise.resolve();
+  return new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';sc.integrity='sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k';sc.crossOrigin='anonymous';sc.onload=ok;sc.onerror=()=>{sc.remove();no(new Error('qr'))};document.head.appendChild(sc)});
+}
+function openShare(){
+  const link=appLink(),canShare=!!navigator.share;
+  openSheet('📤 Chia sẻ ứng dụng',`<p class="mini" style="text-align:center">Bạn bè quét mã này bằng camera điện thoại là mở được app</p>
+    <div class="qrbox" id="qrBox"><span class="mini">Đang tạo mã QR…</span></div>
+    <label class="label">Link ứng dụng</label><input id="shareLink" readonly value="${esc(link)}">
+    <div class="actions2">${canShare?'<button class="btn pri" data-act="shareNative">📤 Gửi qua Zalo, Messenger…</button>':''}<button class="btn${canShare?'':' pri'}" data-act="shareCopy">📋 Sao chép link</button></div>
+    <div class="note">👋 Người mới mở link, chọn “Đăng ký” để tạo ID riêng. Nếu app có đặt mã mời, nhớ nhắn riêng mã cho họ nhé.
+Muốn rủ vào chung chuyến đi: gửi thêm mã nhóm trong mục 👥 Sổ & nhóm.</div>`);
+  loadQR().then(()=>{const box=$('qrBox');if(!box)return;const q=qrcode(0,'M');q.addData(link);q.make();box.innerHTML=`<img alt="Mã QR mở Sổ tay quán ngon" src="${q.createDataURL(8,2)}">`})
+    .catch(()=>{const box=$('qrBox');if(box)box.innerHTML='<span class="mini">Chưa tải được mã QR, bạn gửi link bên dưới nhé.</span>'});
+}
+async function shareNative(){
+  const link=appLink();
+  try{await navigator.share({title:'Sổ tay quán ngon',text:SHARE_MSG,url:link})}
+  catch(e){if(e&&e.name==='AbortError')return;copyText(SHARE_MSG+'\n'+link)}
+}
 async function copyText(text){
   try{await navigator.clipboard.writeText(text)}catch(e){const a=document.createElement('textarea');a.value=text;document.body.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();if(!ok)return toast('Máy không cho sao chép, nhấn giữ để chép tay')}
   toast('Đã sao chép 📋');
@@ -653,6 +692,16 @@ function openPlace(id){
   $('file').value='';$('placeSearch').value='';$('placeResults').innerHTML='';results=[];imageData=p.imageUrl||'';showPreview();
   closeSheet();$('placeModal').classList.remove('hide');$('placeModal').firstElementChild.scrollTop=0;
 }
+/* Tải ảnh ngầm: quán đã lưu rồi, ảnh lên xong sẽ tự hiện */
+async function attachImage(id,data,sp){
+  const tk=token;
+  try{
+    const url=await call('uploadImage',[tk,sp,data],true);
+    const d=await call('setPlaceImage',[tk,sp,id,url],true);
+    if(tk===token&&sp===space){changeSeq++;apply(d)}
+    toast('Đã thêm ảnh 📷');
+  }catch(e){if(tk===token){const m=cleanErr(e);if(m.includes('AUTH:'))fail(e);else toast('Quán đã lưu nhưng chưa tải được ảnh. Sửa quán để thử lại.')}}
+}
 async function savePlace(){
   const p={id:editId,category:$('category').value,subcategory:$('subcategory').value};
   FIELDS.forEach(k=>p[k]=$(k).value.trim());p.visited=p.visited==='true';
@@ -661,9 +710,16 @@ async function savePlace(){
   if(p.googleRating&&!(Number(p.googleRating)>=0&&Number(p.googleRating)<=5))return toast('Rating Google từ 0 đến 5 (vd: 4.5)');
   if(!p.destination)p.destination=cityOf(p.address);
   else if(isDirtyDest(p.destination))p.destination=cityOf(p.address)||cityOf(p.destination);
-  if(/^data:image/.test(imageData)){imageData=await api('uploadImage',imageData);showPreview()}
-  p.imageUrl=imageData;
+  const newImg=/^data:image/.test(imageData)?imageData:'';
+  /* Máy chủ mới (V9+) lưu quán trước, ảnh tải ngầm sau. Máy chủ cũ thì tải ảnh trước như trước đây. */
+  if(newImg&&!(D.v>=9)){imageData=await api('uploadImage',imageData);showPreview()}
+  p.imageUrl=newImg&&D.v>=9?(byId(editId)||{}).imageUrl||'':imageData;
+  const before=new Set(D.places.map(x=>x.id)),sp=space;
   await mutate('savePlace',p);$('placeModal').classList.add('hide');toast(!p.id&&!D.isAdmin?'Đã lưu vào trang của bạn. Duyệt xong mọi người sẽ thấy ⏳':'Đã lưu quán 💕');
+  if(newImg&&D.v>=9){
+    const saved=p.id?byId(p.id):D.places.filter(x=>!before.has(x.id)&&x.createdBy===D.me).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+    if(saved)attachImage(saved.id,newImg,sp);
+  }
 }
 var PROVINCES_ = ['Hà Nội','Hồ Chí Minh','Hải Phòng','Đà Nẵng','Cần Thơ','Huế','Thừa Thiên Huế','An Giang','Bà Rịa - Vũng Tàu','Bạc Liêu','Bắc Giang','Bắc Kạn','Bắc Ninh','Bến Tre','Bình Dương','Bình Định','Bình Phước','Bình Thuận','Cà Mau','Cao Bằng','Đắk Lắk','Đắk Nông','Điện Biên','Đồng Nai','Đồng Tháp','Gia Lai','Hà Giang','Hà Nam','Hà Tĩnh','Hải Dương','Hậu Giang','Hòa Bình','Hưng Yên','Khánh Hòa','Kiên Giang','Kon Tum','Lai Châu','Lâm Đồng','Lạng Sơn','Lào Cai','Long An','Nam Định','Nghệ An','Ninh Bình','Ninh Thuận','Phú Thọ','Phú Yên','Quảng Bình','Quảng Nam','Quảng Ngãi','Quảng Ninh','Quảng Trị','Sóc Trăng','Sơn La','Tây Ninh','Thái Bình','Thái Nguyên','Thanh Hóa','Tiền Giang','Trà Vinh','Tuyên Quang','Vĩnh Long','Vĩnh Phúc','Yên Bái'];
 var TOWNS_ = ['Đà Lạt','Bảo Lộc','La Gi','Phan Thiết','Mũi Né','Vũng Tàu','Đông Hòa','Dĩ An','Thủ Đức','Nha Trang','Quy Nhơn','Hội An','Phú Quốc','Sa Pa'];
@@ -724,6 +780,9 @@ const ACTIONS={
   tab:b=>setTab(b.dataset.val),
   sync:async()=>{await load();toast('Đã đồng bộ 🔄')},
   account:()=>openAccount(),
+  shareApp:()=>openShare(),
+  shareNative:()=>shareNative(),
+  shareCopy:()=>copyText(SHARE_MSG+'\n'+appLink()),
   theme:()=>{store.set('snqn_theme',document.documentElement.dataset.theme==='dark'?'light':'dark');paint()},
   accent:b=>{store.set('snqn_accent',b.dataset.val);paint();openAccount()},
   avaEmoji:async b=>{await mutate('setAvatar',b.dataset.val);openAccount()},
@@ -753,17 +812,21 @@ const ACTIONS={
   view:b=>{U.view=U.view===b.dataset.val?'':b.dataset.val;renderHome()},
   react:async b=>{const p=byId(b.dataset.id);if(!p)return;const next=p.myReact===b.dataset.val?'':b.dataset.val;
     if(next==='yuck'&&!await ask('Chấm “Dở” cho quán này?','Quán sẽ ẩn khỏi trang của riêng bạn. Xem lại ở “Quán đã ẩn”.'))return;
-    await mutate('setReact',p.id,next);if(next==='yuck')toast('Đã ẩn quán với riêng bạn 😞')},
+    const r=rc(p);if(p.myReact)r[p.myReact]=Math.max(0,r[p.myReact]-1);if(next)r[next]++;p.reacts=r;p.myReact=next;
+    if(next==='yuck'&&!D.hidden.includes(p.id))D.hidden.push(p.id);
+    renderHome();if(next==='yuck')toast('Đã ẩn quán với riêng bạn 😞');
+    await quiet('setReact',p.id,next)},
   reviewAll:async b=>{const list=picked(),ok=!!b.dataset.ok;if(!list.length)return toast('Chọn ít nhất 1 mục nhé');
     const fresh=list.filter(x=>x.kind==='new').length,del=list.length-fresh;
     const text=ok?[fresh&&'công khai '+fresh+' quán mới',del&&'XÓA '+del+' mục được xin xóa']:[fresh&&'từ chối (xóa) '+fresh+' quán mới',del&&'giữ lại '+del+' mục xin xóa'];
     if(!await ask((ok?'Duyệt ':'Từ chối ')+list.length+' mục?','Sẽ '+text.filter(Boolean).join(', ')+'.'))return;
     await mutate('reviewMany',list,ok);openReviews();toast('Đã xử lý '+list.length+' mục ✓')},
-  dest:b=>{U.dest=b.dataset.val;renderHome()},
+  dest:b=>{U.dest=b.dataset.val;U.ward='';renderHome()},
+  ward:b=>{U.ward=b.dataset.val;renderHome()},
   destEdit:()=>openDests(),
   renameDest:async b=>{const from=b.dataset.val,to=b.previousElementSibling.value.trim();if(!to)return toast('Nhập tên mới nhé');if(to===from)return toast('Tên chưa thay đổi');
     if(D.places.some(p=>p.destination===to)&&!await ask('Gộp vào “'+to+'”?','Quán của “'+from+'” sẽ chuyển sang địa danh này.'))return;
-    await mutate('renameDestination',from,to);if(U.dest===from){U.dest=to;renderHome()}openDests();toast('Đã đổi địa danh ✓')},
+    await mutate('renameDestination',from,to);if(U.dest===from){U.dest=to;U.ward=''}renderHome();openDests();toast('Đã đổi địa danh ✓')},
   fixDests:async()=>{await mutate('fixDestinations');openDests();toast('Đã dọn địa danh 🧹')},
   cat:b=>{U.cat=b.dataset.val;renderHome()},
   bookDest:b=>{U.bookDest=b.dataset.val;renderBook()},
@@ -771,12 +834,12 @@ const ACTIONS={
   menu:b=>openMenu(b.dataset.id),
   edit:b=>openPlace(b.dataset.id),
   gsearch:()=>googleSearch(),
-  pick:b=>{const p=results[+b.dataset.val];if(!p)return;['name','address','mapsUrl','openingHours'].forEach(k=>$(k).value=p[k]||'');$('destination').value=autoDest=cityOf(p.address)||p.destination||'';$('googleRating').value=p.rating||'';$('placeResults').textContent='Đã chọn địa điểm ✓'},
+  pick:b=>{const p=results[+b.dataset.val];if(!p)return;['name','address','mapsUrl','openingHours'].forEach(k=>$(k).value=p[k]||'');$('destination').value=autoDest=p.destination||cityOf(p.address)||'';$('googleRating').value=p.rating||'';$('placeResults').textContent='Đã chọn địa điểm ✓'},
   savePlace:()=>savePlace(),
   delPlace:async b=>{const p=byId(b.dataset.id);if(!p)return;const pend=isPending(p);
     const q=D.isAdmin?['Xóa “'+p.name+'”?','Quán bị xóa với MỌI NGƯỜI, kể cả trong lịch trình của họ. Bill đã ghi vẫn giữ.']:pend?['Rút đề xuất “'+p.name+'”?','']:['Xin xóa “'+p.name+'”?','Quán chỉ bị xóa khi người quản lý đồng ý.'];
     if(!await ask(...q))return;await mutate('deletePlace',p.id);closeSheet();toast(D.isAdmin?'Đã xóa quán':pend?'Đã rút đề xuất':'Đã gửi yêu cầu xóa ⏳')},
-  wish:async b=>{const had=hasWish(b.dataset.id);await mutate('toggleWish',b.dataset.id);closeSheet();toast(!had?'🛵 Đã thêm vào quán sẽ đi':'Đã bỏ khỏi quán sẽ đi')},
+  wish:async b=>{const id=b.dataset.id,p=byId(id),had=hasWish(id);closeSheet();if(p){p.myWish=!had;renderHome()}toast(!had?'🛵 Đã thêm vào quán sẽ đi':'Đã bỏ khỏi quán sẽ đi');await quiet('toggleWish',id)},
   schedule:b=>openSchedule(b.dataset.id,b.dataset.entry),
   saveSchedule:async b=>{const d=$('sDate').value,t=$('sTime').value;if(!d||!t)return toast('Chọn đủ ngày và giờ đi nhé');await mutate('saveSchedule',{id:b.dataset.entry,placeId:b.dataset.id,visitDate:d,visitTime:t});closeSheet();toast('Đã lưu lịch '+shortDate(d)+' '+t)},
   delEntry:async b=>{const x=D.itinerary.find(i=>i.id===b.dataset.id);if(!x)return;if(!D.isLead&&x.deleteReqBy)return toast('Đang chờ trưởng nhóm duyệt');if(!await ask(D.isLead?'Bỏ khỏi lịch trình?':'Xin bỏ khỏi lịch trình?',D.isLead?'Quán vẫn còn ở Home.':'Cần trưởng nhóm đồng ý.'))return;await mutate('removeSchedule',x.id);if(!D.isLead)toast('Đã gửi yêu cầu ⏳')},
