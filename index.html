@@ -683,7 +683,7 @@ function openFund(id){
 
 /* ---------- form quán ---------- */
 function fillSub(val,blank){const list=uniq([...(SUB[$('category').value]||['Khác']),val]);$('subcategory').innerHTML=(blank?'<option value="">— Chưa phân loại —</option>':'')+list.map(x=>`<option>${esc(x)}</option>`).join('');$('subcategory').value=val||(blank?'':list[0])}
-function showPreview(){$('preview').innerHTML=/^(https:|data:image)/.test(imageData)?`<img alt="" style="width:100%;max-height:180px;object-fit:cover;border-radius:16px;margin-top:8px" src="${esc(imageData)}">`:''}
+function showPreview(){$('preview').innerHTML=/^(https:|data:image)/.test(imageData)?`<div style="position:relative;margin-top:8px"><img alt="" style="width:100%;max-height:180px;object-fit:cover;border-radius:16px;display:block" src="${esc(imageData)}"><button type="button" class="round" data-act="delImage" aria-label="Xóa ảnh" title="Xóa ảnh" style="position:absolute;top:8px;right:8px;background:rgba(255,255,255,.92)">✕</button></div>`:''}
 function openPlace(id){
   editId=id||'';const p=byId(editId)||{};
   $('formTitle').textContent=editId?'✏️ Sửa thông tin':D.isAdmin?'🍜 Thêm quán':'🍜 Đề xuất quán mới';
@@ -812,6 +812,7 @@ const ACTIONS={
   close:()=>closeSheet(),
   retry:async()=>{closeSheet();await start()},
   closePlace:()=>$('placeModal').classList.add('hide'),
+  delImage:()=>{imageData='';$('file').value='';showPreview();toast('Đã bỏ ảnh. Bấm 💾 Lưu để xóa hẳn nhé')},
   view:b=>{U.view=U.view===b.dataset.val?'':b.dataset.val;renderHome()},
   react:async b=>{const p=byId(b.dataset.id);if(!p)return;const next=p.myReact===b.dataset.val?'':b.dataset.val;
     if(next==='yuck'&&!await ask('Chấm “Dở” cho quán này?','Quán sẽ ẩn khỏi trang của riêng bạn. Xem lại ở “Quán đã ẩn”.'))return;
