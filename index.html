@@ -400,10 +400,13 @@ function reactBar(p){
 const when2=x=>(x.visitDate||'9999')+' '+(x.visitTime||'');
 /* Lọc 2 cấp: Địa điểm (địa danh) -> Khu vực (phường/xã mới, máy chủ đoán từ địa chỉ). "Cam Ly - Đà Lạt" hiện gọn là "Cam Ly". */
 const areaOf=p=>{let w=String(p.ward||'');const d=String(p.destination||'');if(d&&w.endsWith(' - '+d))w=w.slice(0,-d.length-3);return w||'Khác'};
+/* Cấp lớn = tỉnh/thành mới (Lâm Đồng gom Đà Lạt, Phan Thiết, La Gi). Cấp nhỏ = địa danh (Đà Lạt...) hoặc phường nếu địa danh chính là tỉnh (HCM -> An Khánh) */
+const topOf=p=>p.province||p.destination||'';
+const subOf=p=>p.destination&&p.destination!==topOf(p)?p.destination:areaOf(p);
 const countBy=(list,f)=>{const m={};list.forEach(p=>{const k=f(p);m[k]=(m[k]||0)+1});return Object.entries(m).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'vi'))};
 function renderHome(){
-  const mine=shown(),dests=uniq(mine.map(p=>p.destination));if(U.dest&&!dests.includes(U.dest))U.dest=U.ward='';
-  const areas=U.dest?countBy(mine.filter(p=>p.destination===U.dest),areaOf).sort((a,b)=>(a[0]==='Khác')-(b[0]==='Khác')):[];if(U.ward&&!areas.some(x=>x[0]===U.ward))U.ward='';
+  const mine=shown(),dests=countBy(mine.filter(topOf),topOf).map(x=>x[0]);if(U.dest&&!dests.includes(U.dest))U.dest=U.ward='';
+  const areas=U.dest?countBy(mine.filter(p=>topOf(p)===U.dest),subOf).sort((a,b)=>(a[0]==='Khác')-(b[0]==='Khác')):[];if(U.ward&&!areas.some(x=>x[0]===U.ward))U.ward='';
   const open=D.places.filter(p=>!isPending(p)).length,waitMine=D.places.filter(p=>isPending(p)&&p.createdBy===D.me).length;
   const req=requests().length,other=D.groups.filter(g=>g.id!==D.space).reduce((a,g)=>a+g.waiting,0);$('homeDot').textContent=req;$('homeDot').classList.toggle('hide',!req);
   $('notice').innerHTML=(req?`<button class="suggest notice" data-act="reviews"><span>🔔 <b>${req} yêu cầu</b> đang chờ bạn duyệt</span><span class="btn">Xem ›</span></button>`:'')+(other?`<button class="suggest notice" data-act="notebooks"><span>👥 Nhóm khác của bạn có <b>${other} yêu cầu</b></span><span class="btn">Mở ›</span></button>`:'');
@@ -419,7 +422,7 @@ function renderHome(){
 }
 function renderList(){
   const q=U.q.toLowerCase();
-  const list=shown().filter(p=>(U.view!=='wish'||p.myWish)&&(U.view!=='went'||p.visited)&&(!U.dest||p.destination===U.dest)&&(!U.ward||areaOf(p)===U.ward)&&(!U.cat||p.category===U.cat)&&(!q||[p.name,p.address,p.note,p.suggestion,p.destination,p.subcategory,p.province,p.ward].join(' ').toLowerCase().includes(q))).sort(rank);
+  const list=shown().filter(p=>(U.view!=='wish'||p.myWish)&&(U.view!=='went'||p.visited)&&(!U.dest||topOf(p)===U.dest)&&(!U.ward||subOf(p)===U.ward)&&(!U.cat||p.category===U.cat)&&(!q||[p.name,p.address,p.note,p.suggestion,p.destination,p.subcategory,p.province,p.ward].join(' ').toLowerCase().includes(q))).sort(rank);
   const empty={wish:'Bạn chưa chọn quán nào để đi thử.<br>Bấm ⋯ ở quán rồi chọn “Quán sẽ đi”.',went:'Bạn chưa đi quán nào.<br>Tick ở Lịch trình, hoặc sửa quán và chọn “Đã đi”.'}[U.view]||'Chưa có quán nào ở đây.<br>Bấm “Thêm quán” nhé!';
   $('list').innerHTML=list.map(p=>`<article class="card">
     <div class="top">${thumb(p)}<div class="grow"><div class="name">${esc(p.name)}</div><span class="tag">${esc([p.category,p.subcategory].filter(Boolean).join(' · '))}</span>${statusTags(p)}</div><button class="round" data-act="menu" data-id="${esc(p.id)}" aria-label="Tùy chọn">⋯</button></div>
